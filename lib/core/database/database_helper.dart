@@ -299,7 +299,8 @@ class DatabaseHelper {
   Future<List<Map<String, dynamic>>> getSplitHistory() async {
     final db = await instance.database;
     return await db.rawQuery('''
-      SELECT DISTINCT r.id, r.merchant_name, r.purchase_date, r.total_amount
+      SELECT DISTINCT r.id, r.merchant_name, r.purchase_date, r.total_amount,
+             (SELECT COUNT(*) FROM line_items li WHERE li.receipt_id = r.id) AS item_count
       FROM receipts r
       JOIN line_items l ON r.id = l.receipt_id
       JOIN line_item_splits s ON l.id = s.line_item_id
@@ -414,7 +415,8 @@ class DatabaseHelper {
   Future<List<Map<String, dynamic>>> getUnsplitReceipts() async {
     final db = await instance.database;
     return await db.rawQuery('''
-      SELECT r.*, c.name as category_name
+      SELECT r.*, c.name as category_name,
+             (SELECT COUNT(*) FROM line_items li WHERE li.receipt_id = r.id) AS item_count
       FROM receipts r
       LEFT JOIN categories c ON r.category_id = c.id
       WHERE EXISTS (SELECT 1 FROM line_items l WHERE l.receipt_id = r.id)

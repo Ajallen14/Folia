@@ -4,6 +4,7 @@ import '../../../core/database/database_helper.dart';
 import 'split_detail_screen.dart';
 import 'balances_screen.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../core/theme/category_style.dart';
 
 class SplitsScreen extends StatefulWidget {
   const SplitsScreen({super.key});
@@ -30,6 +31,18 @@ class _SplitsScreenState extends State<SplitsScreen> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            void addPerson() {
+              final name = textController.text.trim();
+              if (name.isEmpty) return;
+              final exists = people.any(
+                (p) => p.toLowerCase() == name.toLowerCase(),
+              );
+              setModalState(() {
+                if (!exists) people.add(name);
+                textController.clear();
+              });
+            }
+
             return Container(
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(context).viewInsets.bottom + 24,
@@ -83,11 +96,20 @@ class _SplitsScreenState extends State<SplitsScreen> {
                         .toList(),
                   ),
                   const SizedBox(height: 16),
+                  if (people.length < 2)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Add at least one friend to split with.',
+                        style: TextStyle(color: Colors.white38, fontSize: 12),
+                      ),
+                    ),
                   TextField(
                     controller: textController,
+                    onSubmitted: (_) => addPerson(),
                     style: const TextStyle(color: Colors.white),
                     decoration: InputDecoration(
-                      hintText: 'Enter name & tap +',
+                      hintText: 'Enter name',
                       hintStyle: const TextStyle(color: Colors.white38),
                       filled: true,
                       fillColor: Colors.black26,
@@ -101,14 +123,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
                           color: Color(0xFFF8BBD0),
                           size: 28,
                         ),
-                        onPressed: () {
-                          if (textController.text.trim().isNotEmpty) {
-                            setModalState(() {
-                              people.add(textController.text.trim());
-                              textController.clear();
-                            });
-                          }
-                        },
+                        onPressed: addPerson,
                       ),
                     ),
                   ),
@@ -117,18 +132,20 @@ class _SplitsScreenState extends State<SplitsScreen> {
                     width: double.infinity,
                     height: 55,
                     child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => SplitDetailScreen(
-                              receipt: receipt,
-                              friends: people,
-                            ),
-                          ),
-                        ).then((_) => setState(() {}));
-                      },
+                      onPressed: people.length < 2
+                          ? null
+                          : () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => SplitDetailScreen(
+                                    receipt: receipt,
+                                    friends: people,
+                                  ),
+                                ),
+                              ).then((_) => setState(() {}));
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFE1BEE7),
                         shape: RoundedRectangleBorder(
@@ -152,6 +169,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
         );
       },
     );
+    textController.dispose();
   }
 
   @override
@@ -180,9 +198,12 @@ class _SplitsScreenState extends State<SplitsScreen> {
                   context,
                   MaterialPageRoute(builder: (_) => const BalancesScreen()),
                 ),
-                child: const GlassContainer(
-                  padding: EdgeInsets.all(8),
-                  child: Icon(Icons.people_alt_outlined, color: Colors.white),
+                child: const Tooltip(
+                  message: 'Friends & Balances',
+                  child: GlassContainer(
+                    padding: EdgeInsets.all(8),
+                    child: Icon(Icons.people_alt_outlined, color: Colors.white),
+                  ),
                 ),
               ),
             ],
@@ -195,7 +216,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
             indicatorWeight: 3,
             tabs: [
               Tab(text: 'Ready to Split'),
-              Tab(text: 'Splitted Bills'),
+              Tab(text: 'Split Bills'),
             ],
           ),
         ),
@@ -219,19 +240,10 @@ class _SplitsScreenState extends State<SplitsScreen> {
         final receipts = snapshot.data ?? [];
 
         if (receipts.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 40),
-              child: Text(
-                'No new bills to split! Scan a detailed receipt to get started.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 16,
-                  height: 1.5,
-                ),
-              ),
-            ),
+          return _buildEmptyState(
+            Icons.receipt_long_outlined,
+            'No bills to split yet',
+            'Scan a detailed receipt and it will appear here ready to split.',
           );
         }
 
@@ -251,6 +263,8 @@ class _SplitsScreenState extends State<SplitsScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: _buildSplitCard(
+                category: receipt['category_name'] ?? 'Other',
+                itemCount: (receipt['item_count'] as num?)?.toInt(),
                 merchantName: receipt['merchant_name'],
                 date: formattedDate,
                 totalAmount: formattedAmount,
@@ -271,25 +285,16 @@ class _SplitsScreenState extends State<SplitsScreen> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
-            child: CircularProgressIndicator(color: Color(0xFFE0F7FA)),
+            child: CircularProgressIndicator(color: Color(0xFFF8BBD0)),
           );
         }
         final receipts = snapshot.data ?? [];
 
         if (receipts.isEmpty) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 40),
-              child: Text(
-                'You haven\'t split any bills yet.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 16,
-                  height: 1.5,
-                ),
-              ),
-            ),
+          return _buildEmptyState(
+            Icons.check_circle_outline,
+            'No split bills yet',
+            'Bills you have already split will appear here.',
           );
         }
 
@@ -309,6 +314,8 @@ class _SplitsScreenState extends State<SplitsScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: _buildSplitCard(
+                category: receipt['category_name'] ?? 'Other',
+                itemCount: (receipt['item_count'] as num?)?.toInt(),
                 merchantName: receipt['merchant_name'],
                 date: formattedDate,
                 totalAmount: formattedAmount,
@@ -339,7 +346,50 @@ class _SplitsScreenState extends State<SplitsScreen> {
     );
   }
 
+  Widget _buildEmptyState(IconData icon, String title, String subtitle) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8BBD0).withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: const Color(0xFFF8BBD0), size: 30),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSplitCard({
+    required String category,
+    int? itemCount,
     required String merchantName,
     required String date,
     required String totalAmount,
@@ -358,10 +408,14 @@ class _SplitsScreenState extends State<SplitsScreen> {
               height: 50,
               width: 50,
               decoration: BoxDecoration(
-                color: const Color(0xFFE0F7FA).withOpacity(0.2),
-                shape: BoxShape.circle,
+                color: CategoryStyle.of(category).color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(16),
               ),
-              child: const Icon(Icons.receipt_long, color: Color(0xFFE0F7FA)),
+              child: Icon(
+                CategoryStyle.of(category).icon,
+                color: CategoryStyle.of(category).color,
+                size: 24,
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -380,7 +434,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    date,
+                    itemCount != null ? '$date · $itemCount items' : date,
                     style: const TextStyle(color: Colors.white54, fontSize: 13),
                   ),
                 ],
@@ -408,7 +462,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: buttonColor.withOpacity(0.3),
+                        color: buttonColor.withValues(alpha: 0.3),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
