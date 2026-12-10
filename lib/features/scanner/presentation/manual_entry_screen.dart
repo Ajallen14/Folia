@@ -6,6 +6,8 @@ import 'package:lottie/lottie.dart';
 import '../../../core/database/database_helper.dart';
 import '../../dashboard/providers/receipt_provider.dart';
 import '../../../core/widgets/glass_container.dart';
+import 'widgets/category_picker.dart';
+import 'widgets/line_item_editor.dart';
 import '../../../core/theme/category_style.dart';
 import '../../../core/widgets/glass_text_field.dart';
 import '../../../core/widgets/gradient_button.dart';
@@ -26,19 +28,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   String _selectedCategory = 'Other';
   bool _isSaving = false;
 
-  final List<Map<String, dynamic>> _editableItems = [];
-  final List<String> _categories = [
-    'Groceries',
-    'Food & Dining',
-    'Travel & Transport',
-    'Shopping & Retail',
-    'Electronics',
-    'Health & Pharmacy',
-    'Home & Maintenance',
-    'Entertainment',
-    'Utility Bills',
-    'Other',
-  ];
+  final List<LineItemEditController> _editableItems = [];
 
   @override
   void initState() {
@@ -60,15 +50,13 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
           widget.prefilledData!['items'] as List<Map<String, dynamic>>?;
       if (items != null && items.isNotEmpty) {
         for (var item in items) {
-          _editableItems.add({
-            'nameController': TextEditingController(text: item['name'] ?? ''),
-            'qtyController': TextEditingController(
-              text: (item['quantity'] ?? 1).toString(),
+          _editableItems.add(
+            LineItemEditController(
+              name: item['name']?.toString() ?? '',
+              quantity: (item['quantity'] as num?)?.toInt() ?? 1,
+              price: (item['price'] ?? '').toString(),
             ),
-            'priceController': TextEditingController(
-              text: (item['price'] ?? '').toString(),
-            ),
-          });
+          );
         }
       }
     }
@@ -78,104 +66,27 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
   void dispose() {
     _merchantController.dispose();
     _amountController.dispose();
-    for (var item in _editableItems) {
-      item['nameController'].dispose();
-      item['qtyController'].dispose();
-      item['priceController'].dispose();
+    for (final item in _editableItems) {
+      item.dispose();
     }
     super.dispose();
   }
 
   void _addNewItem() {
     setState(() {
-      _editableItems.add({
-        'nameController': TextEditingController(),
-        'qtyController': TextEditingController(text: '1'),
-        'priceController': TextEditingController(),
-      });
+      _editableItems.add(LineItemEditController());
     });
   }
 
   void _removeItem(int index) {
     setState(() {
       final item = _editableItems.removeAt(index);
-      item['nameController'].dispose();
-      item['qtyController'].dispose();
-      item['priceController'].dispose();
+      item.dispose();
     });
   }
 
-  Map<String, dynamic> _getCategoryStyling(String category) =>
-      CategoryStyle.stylingFor(category);
-
-  Future<void> _showCategoryPicker() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(20.0),
-              child: Text(
-                'Select Category',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const Divider(color: Colors.white12, height: 1),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                physics: const BouncingScrollPhysics(),
-                itemCount: _categories.length,
-                itemBuilder: (context, index) {
-                  final category = _categories[index];
-                  final style = _getCategoryStyling(category);
-                  return ListTile(
-                    leading: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: style['color'].withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        style['icon'],
-                        color: style['color'],
-                        size: 18,
-                      ),
-                    ),
-                    title: Text(
-                      category,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    trailing: _selectedCategory == category
-                        ? const Icon(
-                            Icons.check_circle,
-                            color: Colors.teal,
-                            size: 20,
-                          )
-                        : const Icon(
-                            Icons.arrow_forward_ios,
-                            color: Colors.white24,
-                            size: 16,
-                          ),
-                    onTap: () => Navigator.pop(context, category),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _pickCategory() async {
+    final selected = await showCategoryPickerSheet(context, _selectedCategory);
     if (selected != null && mounted) {
       setState(() => _selectedCategory = selected);
     }
@@ -219,14 +130,9 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
 
     setState(() => _isSaving = true);
     try {
-      List<Map<String, dynamic>> finalItems = _editableItems.map((item) {
-        return {
-          'item_name': item['nameController'].text.trim(),
-          'quantity': int.tryParse(item['qtyController'].text) ?? 1,
-          'price': double.tryParse(item['priceController'].text) ?? 0.0,
-          'category': _selectedCategory,
-        };
-      }).toList();
+      List<Map<String, dynamic>> finalItems = _editableItems
+          .map((item) => item.toMap(category: _selectedCategory))
+          .toList();
 
       final manualData = {
         'merchant_name': _merchantController.text.trim(),
@@ -277,7 +183,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentCategoryStyle = _getCategoryStyling(_selectedCategory);
+    final currentCategoryStyle = CategoryStyle.of(_selectedCategory);
 
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
@@ -403,7 +309,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                             ),
                             const Divider(color: Colors.white12, height: 1),
                             InkWell(
-                              onTap: _showCategoryPicker,
+                              onTap: _pickCategory,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
@@ -414,13 +320,13 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                                     Container(
                                       padding: const EdgeInsets.all(6),
                                       decoration: BoxDecoration(
-                                        color: currentCategoryStyle['color']
-                                            .withOpacity(0.2),
+                                        color: currentCategoryStyle.color
+                                            .withValues(alpha: 0.2),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Icon(
-                                        currentCategoryStyle['icon'],
-                                        color: currentCategoryStyle['color'],
+                                        currentCategoryStyle.icon,
+                                        color: currentCategoryStyle.color,
                                         size: 20,
                                       ),
                                     ),
@@ -467,61 +373,10 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                           var item = entry.value;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 16),
-                            child: GlassContainer(
-                              child: Column(
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: GlassTextField(
-                                          controller: item['nameController'],
-                                          hint: 'Item Name',
-                                          icon: Icons.label,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.remove_circle_outline,
-                                          color: Colors.redAccent,
-                                          size: 22,
-                                        ),
-                                        onPressed: () => _removeItem(index),
-                                      ),
-                                    ],
-                                  ),
-                                  const Divider(
-                                    color: Colors.white12,
-                                    height: 1,
-                                  ),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        flex: 1,
-                                        child: GlassTextField(
-                                          controller: item['qtyController'],
-                                          hint: 'Qty',
-                                          isNumber: true,
-                                          isCenter: true,
-                                        ),
-                                      ),
-                                      Container(
-                                        width: 1,
-                                        height: 50,
-                                        color: Colors.white12,
-                                      ),
-                                      Expanded(
-                                        flex: 2,
-                                        child: GlassTextField(
-                                          controller: item['priceController'],
-                                          hint: 'Total Price',
-                                          icon: Icons.currency_rupee_outlined,
-                                          isNumber: true,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                            child: LineItemEditorCard(
+                              item: item,
+                              nameIcon: Icons.label,
+                              onRemove: () => _removeItem(index),
                             ),
                           );
                         }),
@@ -532,10 +387,14 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
                           width: double.infinity,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFE0F7FA).withOpacity(0.05),
+                            color: const Color(
+                              0xFFE0F7FA,
+                            ).withValues(alpha: 0.05),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
-                              color: const Color(0xFFE0F7FA).withOpacity(0.3),
+                              color: const Color(
+                                0xFFE0F7FA,
+                              ).withValues(alpha: 0.3),
                             ),
                           ),
                           child: const Row(

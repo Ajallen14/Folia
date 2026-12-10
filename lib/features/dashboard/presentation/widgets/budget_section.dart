@@ -68,7 +68,7 @@ class _BudgetSectionState extends State<BudgetSection> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.05),
+                      color: Colors.white.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: DropdownButtonHideUnderline(
@@ -123,7 +123,7 @@ class _BudgetSectionState extends State<BudgetSection> {
                       hintText: 'Enter monthly limit (₹)',
                       hintStyle: const TextStyle(color: Colors.white38),
                       filled: true,
-                      fillColor: Colors.white.withOpacity(0.05),
+                      fillColor: Colors.white.withValues(alpha: 0.05),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -186,9 +186,9 @@ class _BudgetSectionState extends State<BudgetSection> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -213,7 +213,7 @@ class _BudgetSectionState extends State<BudgetSection> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0F7FA).withOpacity(0.2),
+                    color: const Color(0xFFE0F7FA).withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -403,7 +403,7 @@ class _BudgetSectionState extends State<BudgetSection> {
                                 borderRadius: BorderRadius.circular(4),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: dynamicColor.withOpacity(0.4),
+                                    color: dynamicColor.withValues(alpha: 0.4),
                                     blurRadius: 6,
                                   ),
                                 ],

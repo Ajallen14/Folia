@@ -43,6 +43,9 @@ class CategoryStyle {
     'Other': (icon: Icons.receipt_long_outlined, color: Color(0xFFCFD8DC)),
   };
 
+  /// All seeded categories, in picker order.
+  static List<String> get categories => _styles.keys.toList();
+
   static ({IconData icon, Color color}) of(String category) =>
       _styles[category] ?? _styles['Other']!;
 
