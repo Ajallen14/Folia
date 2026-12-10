@@ -1,14 +1,15 @@
 import 'dart:ui' as ui;
-import 'dart:typed_data';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as pth;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/theme/category_style.dart';
 import '../../../core/widgets/glass_container.dart';
+import 'receipt_share.dart';
 
 class BalancesScreen extends StatefulWidget {
   const BalancesScreen({super.key});
@@ -203,7 +204,10 @@ class _BalancesScreenState extends State<BalancesScreen> {
   }
 
   // SHARE HISTORY RECEIPT LOGIC
-  Future<void> _shareHistoryReceipt(Map<String, dynamic> receipt) async {
+  Future<void> _shareHistoryReceipt(
+    Map<String, dynamic> receipt, {
+    Rect? shareOrigin,
+  }) async {
     try {
       _showMessage(
         'Generating receipt...',
@@ -211,47 +215,84 @@ class _BalancesScreenState extends State<BalancesScreen> {
       );
 
       final splits = await DatabaseHelper.instance.getSavedSplitsForReceipt(
-        receipt['id'],
+        receipt['id'].toString(),
       );
+      if (!mounted) return;
 
       setState(() {
         _receiptToShare = receipt;
         _splitsToShare = splits;
       });
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
 
-      await Future.delayed(const Duration(milliseconds: 150));
-
-      RenderRepaintBoundary boundary =
-          _historyBoundaryKey.currentContext!.findRenderObject()
-              as RenderRepaintBoundary;
-      ui.Image image = await boundary.toImage(pixelRatio: 3.0);
-      ByteData? byteData = await image.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      Uint8List pngBytes = byteData!.buffer.asUint8List();
+      final data = buildReceiptShareData(receipt: receipt, splits: splits);
 
       final directory = await getTemporaryDirectory();
-      final imagePath = await File(
-        '${directory.path}/folia_history.png',
-      ).create();
-      await imagePath.writeAsBytes(pngBytes);
+      final merchant = (receipt['merchant_name']?.toString() ?? 'receipt')
+          .replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final safeMerchant = merchant.isEmpty ? 'receipt' : merchant;
+      final date = DateFormat('yyyyMMdd').format(
+        DateTime.tryParse(receipt['purchase_date']?.toString() ?? '') ??
+            DateTime.now(),
+      );
 
-      final merchant = receipt['merchant_name'];
-      await Share.shareXFiles([
-        XFile(imagePath.path),
-      ], text: 'Here is the breakdown for $merchant');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Error sharing: $e',
-              style: const TextStyle(color: Colors.white),
-            ),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+      late final String filePath;
+      late final String mimeType;
+
+      final needsPdf = receiptShareNeedsPdf(data);
+      var pdfDone = false;
+      if (needsPdf) {
+        try {
+          final pdfBytes = await buildReceiptPdf(data);
+          filePath = pth.join(
+            directory.path,
+            'folia_${safeMerchant}_$date.pdf',
+          );
+          await File(filePath).writeAsBytes(pdfBytes);
+          mimeType = 'application/pdf';
+          pdfDone = true;
+        } catch (e) {
+          debugPrint('PDF generation failed, falling back to PNG: $e');
+        }
       }
+
+      if (!pdfDone) {
+        final boundary =
+            _historyBoundaryKey.currentContext?.findRenderObject()
+                as RenderRepaintBoundary?;
+        if (boundary == null) {
+          throw StateError('Share capture unavailable');
+        }
+        final image = await boundary.toImage(pixelRatio: 3.0);
+        try {
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          final pngBytes = byteData!.buffer.asUint8List();
+          filePath = pth.join(
+            directory.path,
+            'folia_${safeMerchant}_$date.png',
+          );
+          await File(filePath).writeAsBytes(pngBytes);
+          mimeType = 'image/png';
+        } finally {
+          image.dispose();
+        }
+      }
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(filePath, mimeType: mimeType)],
+          text: 'Here is the breakdown for ${receipt['merchant_name']}',
+          title: 'Bill Split Summary',
+          sharePositionOrigin: shareOrigin ?? const Rect.fromLTWH(0, 0, 1, 1),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Share failed: $e');
+      if (mounted) _showMessage('Could not share receipt. Please try again.');
     } finally {
       if (mounted) {
         setState(() {
@@ -267,19 +308,10 @@ class _BalancesScreenState extends State<BalancesScreen> {
       return const SizedBox.shrink();
     }
 
-    Map<String, List<Map<String, dynamic>>> groupedSplits = {};
-    Map<String, double> userTotals = {};
-
-    for (var split in _splitsToShare) {
-      String user = split['user_name'];
-      if (!groupedSplits.containsKey(user)) {
-        groupedSplits[user] = [];
-        userTotals[user] = 0.0;
-      }
-      groupedSplits[user]!.add(split);
-      userTotals[user] =
-          userTotals[user]! + (split['owed_amount'] as num).toDouble();
-    }
+    final data = buildReceiptShareData(
+      receipt: _receiptToShare!,
+      splits: _splitsToShare,
+    );
 
     return Material(
       color: Colors.transparent,
@@ -304,8 +336,8 @@ class _BalancesScreenState extends State<BalancesScreen> {
                 children: [
                   Image.asset(
                     'assets/images/folia_logo.png',
-                    width: 24,
-                    height: 24,
+                    width: 30,
+                    height: 30,
                   ),
                   const SizedBox(width: 8),
                   const Text(
@@ -322,22 +354,26 @@ class _BalancesScreenState extends State<BalancesScreen> {
             ),
             const SizedBox(height: 24),
             Text(
-              _receiptToShare!['merchant_name'],
+              data.merchant,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 32,
+                fontSize: 28,
                 fontWeight: FontWeight.bold,
               ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-            const Text(
-              'Saved Bill Summary',
-              style: TextStyle(color: Colors.white54, fontSize: 16),
+            const SizedBox(height: 4),
+            Text(
+              data.subtitle,
+              style: const TextStyle(color: Colors.white54, fontSize: 16),
             ),
-            const Divider(color: Colors.white24, height: 40, thickness: 1),
+            const Divider(color: Colors.white24, height: 32, thickness: 1),
 
-            ...groupedSplits.keys.map((friend) {
-              double total = userTotals[friend]!;
-              final items = groupedSplits[friend]!;
+            ...data.friends.map((friend) {
+              final accent = friend.isMe
+                  ? const Color(0xFFE0F7FA)
+                  : const Color(0xFFF8BBD0);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 24),
@@ -348,73 +384,89 @@ class _BalancesScreenState extends State<BalancesScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          friend.toUpperCase(),
-                          style: const TextStyle(
-                            color: Color(0xFFF8BBD0),
+                          friend.displayName,
+                          style: TextStyle(
+                            color: accent,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Text(
-                          NumberFormat.currency(
-                            symbol: '₹',
-                            decimalDigits: 2,
-                          ).format(total),
-                          style: const TextStyle(
-                            color: Color(0xFFF8BBD0),
+                          formatShareRupees(friend.total),
+                          style: TextStyle(
+                            color: accent,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    ...items.map((item) {
-                      double owed = (item['owed_amount'] as num).toDouble();
-                      String desc = item['item_name'];
-                      return Padding(
+                    ...friend.items.map(
+                      (item) => Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                               child: Text(
-                                desc,
+                                item.desc,
                                 style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 16,
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             Text(
-                              NumberFormat.currency(
-                                symbol: '₹',
-                                decimalDigits: 2,
-                              ).format(owed),
+                              formatShareRupees(item.owed),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
                         ),
-                      );
-                    }),
+                      ),
+                    ),
                   ],
                 ),
               );
             }),
 
-            const Divider(color: Colors.white24, height: 32, thickness: 1),
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            if (data.billTotal != null) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Calculated with ❤️ by FOLIA',
-                    style: TextStyle(color: Colors.white38, fontSize: 14),
+                    'Bill total',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    formatShareRupees(data.billTotal!),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            const Divider(color: Colors.white24, height: 32, thickness: 1),
+            const Center(
+              child: Text(
+                'Calculated with FOLIA',
+                style: TextStyle(color: Colors.white38, fontSize: 14),
               ),
             ),
           ],
@@ -848,23 +900,42 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-                                        GestureDetector(
-                                          onTap: () =>
-                                              _shareHistoryReceipt(receipt),
-                                          child: Container(
-                                            padding: const EdgeInsets.all(10),
-                                            decoration: BoxDecoration(
-                                              color: const Color(
-                                                0xFFE0F7FA,
-                                              ).withValues(alpha: 0.15),
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: const Icon(
-                                              Icons.share_rounded,
-                                              color: Color(0xFFE0F7FA),
-                                              size: 18,
-                                            ),
-                                          ),
+                                        Builder(
+                                          builder: (buttonContext) =>
+                                              GestureDetector(
+                                                onTap: () {
+                                                  final box =
+                                                      buttonContext
+                                                              .findRenderObject()
+                                                          as RenderBox?;
+                                                  final origin = box == null
+                                                      ? null
+                                                      : box.localToGlobal(
+                                                              Offset.zero,
+                                                            ) &
+                                                            box.size;
+                                                  _shareHistoryReceipt(
+                                                    receipt,
+                                                    shareOrigin: origin,
+                                                  );
+                                                },
+                                                child: Container(
+                                                  padding: const EdgeInsets.all(
+                                                    10,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0xFFE0F7FA,
+                                                    ).withValues(alpha: 0.15),
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.share_rounded,
+                                                    color: Color(0xFFE0F7FA),
+                                                    size: 18,
+                                                  ),
+                                                ),
+                                              ),
                                         ),
                                       ],
                                     ),

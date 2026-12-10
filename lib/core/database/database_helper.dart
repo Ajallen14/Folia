@@ -224,7 +224,7 @@ class DatabaseHelper {
     final db = await instance.database;
     return await db.rawQuery(
       '''
-      SELECT s.line_item_id, s.user_name, s.owed_amount, l.item_name, l.quantity
+      SELECT s.line_item_id, s.user_name, s.owed_amount, l.item_name, l.quantity, l.price
       FROM line_item_splits s
       JOIN line_items l ON s.line_item_id = l.id
       WHERE l.receipt_id = ?
@@ -339,22 +339,20 @@ class DatabaseHelper {
     );
   }
 
-  // --- CORRECTED: FETCH ITEMS METHOD ---
   Future<List<Map<String, dynamic>>> getReceiptItems(String receiptId) async {
     final db = await database;
     return await db.query(
-      'line_items', // Changed to match your exact table name!
+      'line_items',
       where: 'receipt_id = ?',
       whereArgs: [receiptId],
     );
   }
 
-  // --- CORRECTED: UPDATE RECEIPT METHOD ---
+
   Future<void> updateReceipt(String id, Map<String, dynamic> data) async {
     final db = await database;
 
     await db.transaction((txn) async {
-      // Helper function to safely get the category ID, matching your save method
       Future<String?> getCategoryId(String categoryName) async {
         final maps = await txn.query(
           'categories',

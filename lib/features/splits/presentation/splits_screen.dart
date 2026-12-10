@@ -150,6 +150,67 @@ class _SplitsScreenState extends State<SplitsScreen> {
     );
   }
 
+  Future<void> _restoreSplit(
+    String receiptId,
+    List<Map<String, dynamic>> splits,
+  ) async {
+    await DatabaseHelper.instance.saveSplits(receiptId, splits);
+
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _deleteSplit(Map<String, dynamic> receipt) async {
+    final receiptId = receipt['id'].toString();
+    final previousSplitsRaw = await DatabaseHelper.instance
+        .getSavedSplitsForReceipt(receiptId);
+    final previousSplits = previousSplitsRaw
+        .map(
+          (split) => <String, dynamic>{
+            'line_item_id': split['line_item_id'],
+            'user_name': split['user_name'],
+            'owed_amount': split['owed_amount'],
+          },
+        )
+        .toList();
+
+    await DatabaseHelper.instance.saveSplits(receiptId, const []);
+    if (!mounted) return;
+    setState(() {});
+
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.delete_outline, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '${receipt['merchant_name']} split deleted',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.redAccent.withValues(alpha: 0.9),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        margin: const EdgeInsets.only(bottom: 30, left: 20, right: 20),
+        elevation: 10,
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          textColor: Colors.white,
+          onPressed: () => _restoreSplit(receiptId, previousSplits),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSplittedTab() {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: DatabaseHelper.instance.getSplitHistory(),
@@ -192,6 +253,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
                 totalAmount: formattedAmount,
                 buttonText: 'Edit Split',
                 buttonColor: const Color(0xFFE0F7FA),
+                onDelete: () => _deleteSplit(receipt),
                 onTap: () async {
                   final existingSplits = await DatabaseHelper.instance
                       .getSavedSplitsForReceipt(receipt['id'].toString());
@@ -267,9 +329,11 @@ class _SplitsScreenState extends State<SplitsScreen> {
     required String buttonText,
     required Color buttonColor,
     required VoidCallback onTap,
+    VoidCallback? onDelete,
   }) {
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onDelete,
       behavior: HitTestBehavior.opaque,
       child: GlassContainer(
         padding: const EdgeInsets.all(20),
@@ -323,30 +387,51 @@ class _SplitsScreenState extends State<SplitsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: buttonColor,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: buttonColor.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onDelete != null)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.redAccent,
+                          size: 20,
+                        ),
+                        tooltip: 'Delete split',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        onPressed: onDelete,
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    buttonText,
-                    style: const TextStyle(
-                      color: Colors.black87,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: buttonColor,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: buttonColor.withValues(alpha: 0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        buttonText,
+                        style: const TextStyle(
+                          color: Colors.black87,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
