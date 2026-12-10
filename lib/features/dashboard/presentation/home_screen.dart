@@ -398,42 +398,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildHeroTotal(DashboardState state) {
     final textTheme = Theme.of(context).textTheme;
     final count = state.filteredReceipts.length;
-    return GlassContainer(
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _periodLabel(state.currentFilter).toUpperCase(),
-            style: textTheme.labelSmall,
-          ),
-          const SizedBox(height: 10),
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: state.totalSpent),
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, child) {
-              final formattedTotal = NumberFormat.currency(
-                symbol: '\u20B9',
-                decimalDigits: 2,
-              ).format(value);
-              return Text(
-                formattedTotal,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 38,
-                  fontWeight: FontWeight.bold,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 6),
-          Text(
-            count == 1 ? '1 receipt' : '$count receipts',
-            style: textTheme.bodySmall,
-          ),
-        ],
+    return SizedBox(
+      width: double.infinity,
+      child: GlassContainer(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _periodLabel(state.currentFilter).toUpperCase(),
+              style: textTheme.labelSmall,
+            ),
+            const SizedBox(height: 10),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: state.totalSpent),
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, child) {
+                final formattedTotal = NumberFormat.currency(
+                  symbol: '\u20B9',
+                  decimalDigits: 2,
+                ).format(value);
+                return Text(
+                  formattedTotal,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 38,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            Text(
+              count == 1 ? '1 receipt' : '$count receipts',
+              style: textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
     );
   }

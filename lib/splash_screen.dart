@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:wallet_pulse/features/dashboard/presentation/main_layout.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -11,8 +12,13 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
+  late final AnimationController _animationController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
+  late final Animation<double> _textFadeAnimation;
+
+  Timer? _timer;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -20,31 +26,41 @@ class _SplashScreenState extends State<SplashScreen>
 
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 900),
+    )..forward();
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeOut,
     );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    _scaleAnimation = Tween<double>(begin: 0.9, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
     );
+    _textFadeAnimation = CurvedAnimation(
+      parent: _animationController,
+      curve: const Interval(0.35, 1.0, curve: Curves.easeOut),
+    );
+    
+    _timer = Timer(const Duration(milliseconds: 1600), _goNext);
+  }
 
-    // Start the animation
-    _animationController.forward();
-
-    Timer(const Duration(seconds: 3), () {
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 800),
-          pageBuilder: (_, _, _) => const MainLayout(),
-          transitionsBuilder: (_, animation, _, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
-      );
-    });
+  void _goNext() {
+    if (_navigated || !mounted) return;
+    _navigated = true;
+    _timer?.cancel();
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 600),
+        pageBuilder: (_, _, _) => const MainLayout(),
+        transitionsBuilder: (_, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _animationController.dispose();
     super.dispose();
   }
@@ -53,44 +69,97 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
-      body: Center(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // The Logo
-              Container(
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _goNext,
+        child: Stack(
+          children: [
+           
+            Positioned.fill(
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF8BBD0).withOpacity(0.2),
-                      blurRadius: 40,
-                      spreadRadius: 10,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFFE0F7FA).withValues(alpha: 0.10),
+                      const Color(0xFFF8BBD0).withValues(alpha: 0.05),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FadeTransition(
+                    opacity: _fadeAnimation,
+                    child: ScaleTransition(
+                      scale: _scaleAnimation,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(
+                                0xFFF8BBD0,
+                              ).withValues(alpha: 0.25),
+                              blurRadius: 36,
+                              spreadRadius: 6,
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/folia_logo.png',
+                          width: 132,
+                          height: 132,
+                          semanticLabel: 'FOLIA logo',
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                child: Image.asset(
-                  'assets/images/folia_logo.png',
-                  width: 140,
-                  height: 140,
-                ),
+                  ),
+                  const SizedBox(height: 28),
+                  FadeTransition(
+                    opacity: _textFadeAnimation,
+                    child: Column(
+                      children: [
+                        const Text(
+                          'FOLIA',
+                          style: TextStyle(
+                            color: Color(0xFFE0F7FA),
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 10.0,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Receipts, budgets & bill splits',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 13,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: const Color(
+                              0xFFE0F7FA,
+                            ).withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 32),
-
-              // The App Name
-              const Text(
-                'FOLIA',
-                style: TextStyle(
-                  color: Color(0xFFE0F7FA),
-                  fontSize: 36,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 12.0,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
