@@ -165,52 +165,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     size: 30,
                                   ),
                                 ),
-                                onDismissed: (direction) {
+                                onDismissed: (direction) async {
+                                  final receiptId = receipt['id'].toString();
+
+                                  // Remove from the list now; permanently
+                                  // delete only if the snackbar closes
+                                  // without Undo (preserves splits on undo).
                                   ref
                                       .read(dashboardProvider.notifier)
-                                      .deleteReceipt(receipt['id']);
+                                      .removeReceiptLocally(receiptId);
 
-                                  // Clear any existing snackbars so they don't queue up
+                                  // Clear any existing snackbars so they
+                                  // don't queue up (the previous receipt's
+                                  // pending delete runs when its bar closes).
                                   ScaffoldMessenger.of(
                                     context,
                                   ).clearSnackBars();
 
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.delete_outline,
-                                            color: Colors.white,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Text(
-                                              '${receipt['merchant_name']} deleted',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w500,
+                                  final closedReason =
+                                      await ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.delete_outline,
+                                                    color: Colors.white,
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${receipt['merchant_name']} deleted',
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 16,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              backgroundColor: Colors.redAccent
+                                                  .withValues(alpha: 0.9),
+                                              behavior:
+                                                  SnackBarBehavior.floating,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(16),
+                                              ),
+                                              margin: const EdgeInsets.only(
+                                                bottom: 30,
+                                                left: 20,
+                                                right: 20,
+                                              ),
+                                              elevation: 10,
+                                              duration: const Duration(
+                                                seconds: 4,
+                                              ),
+                                              action: SnackBarAction(
+                                                label: 'Undo',
+                                                textColor: Colors.white,
+                                                onPressed: () {},
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                      backgroundColor: Colors.redAccent
-                                          .withValues(alpha: 0.9),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                      margin: const EdgeInsets.only(
-                                        bottom: 30,
-                                        left: 20,
-                                        right: 20,
-                                      ),
-                                      elevation: 10,
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
+                                          )
+                                          .closed;
+
+                                  if (!context.mounted) return;
+                                  if (closedReason ==
+                                      SnackBarClosedReason.action) {
+                                    ref
+                                        .read(dashboardProvider.notifier)
+                                        .refreshData();
+                                  } else {
+                                    ref
+                                        .read(dashboardProvider.notifier)
+                                        .deleteReceipt(receiptId);
+                                  }
                                 },
 
                                 child: InkWell(

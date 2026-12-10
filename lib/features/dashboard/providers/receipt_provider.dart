@@ -8,10 +8,6 @@ class DashboardState {
   final List<Map<String, dynamic>> filteredReceipts;
   final double totalSpent;
   final Map<String, double> categoryTotals;
-
-  /// Totals for the current calendar month only, regardless of
-  /// [currentFilter]. Monthly budgets must use this — feeding them the
-  /// filter-scoped [categoryTotals] made "All Time" inflate the bars.
   final Map<String, double> currentMonthCategoryTotals;
   final bool isLoading;
   final ExpenseFilter currentFilter;
@@ -116,10 +112,15 @@ class ReceiptNotifier extends StateNotifier<DashboardState> {
     await DatabaseHelper.instance.deleteReceipt(receiptId);
     await refreshData();
   }
+
+  void removeReceiptLocally(String receiptId) {
+    final remaining = state.allReceipts
+        .where((r) => r['id'].toString() != receiptId)
+        .toList();
+    _applyFilter(remaining, state.currentFilter);
+  }
 }
 
-/// Per-category totals for [now]'s calendar month only. Pure and
-/// filter-independent so monthly budgets stay correct under any time filter.
 Map<String, double> computeCurrentMonthCategoryTotals(
   List<Map<String, dynamic>> receipts,
   DateTime now,
