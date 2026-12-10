@@ -5,7 +5,7 @@ import 'package:uuid/uuid.dart';
 
 class DatabaseHelper {
   static const _databaseName = "Folia.db";
-  static const _databaseVersion = 1;
+  static const _databaseVersion = 2;
   final _uuid = const Uuid();
 
   DatabaseHelper._privateConstructor();
@@ -27,8 +27,24 @@ class DatabaseHelper {
       path,
       version: _databaseVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
       onConfigure: _onConfigure,
     );
+  }
+
+  Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createSavedFriendsTable(db);
+    }
+  }
+
+  Future _createSavedFriendsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS saved_friends (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE
+      )
+    ''');
   }
 
   Future _onConfigure(Database db) async {
@@ -91,6 +107,9 @@ class DatabaseHelper {
           FOREIGN KEY (line_item_id) REFERENCES line_items (id) ON DELETE CASCADE
       )
     ''');
+
+    // Saved Friends (suggestions shown when splitting a bill)
+    await _createSavedFriendsTable(db);
 
     // Seed Categories
     final defaultCategories = [
@@ -310,6 +329,36 @@ class DatabaseHelper {
     ''');
   }
 
+  // SAVED FRIENDS LOGIC
+  Future<List<String>> getSavedFriends() async {
+    final db = await instance.database;
+    await _createSavedFriendsTable(db);
+    final rows = await db.query(
+      'saved_friends',
+      columns: ['name'],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map((r) => r['name'] as String).toList();
+  }
+
+  Future<void> addSavedFriend(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.toLowerCase() == 'me') return;
+    final existing = await getSavedFriends();
+    if (existing.any((f) => f.toLowerCase() == trimmed.toLowerCase())) {
+      return;
+    }
+    final db = await instance.database;
+    await _createSavedFriendsTable(db);
+    await db.insert('saved_friends', {'id': _uuid.v4(), 'name': trimmed});
+  }
+
+  Future<void> deleteSavedFriend(String name) async {
+    final db = await instance.database;
+    await _createSavedFriendsTable(db);
+    await db.delete('saved_friends', where: 'name = ?', whereArgs: [name]);
+  }
+
   // BUDGET LOGIC
   Future<void> setBudget(String categoryName, double limit) async {
     final db = await instance.database;
@@ -347,7 +396,6 @@ class DatabaseHelper {
       whereArgs: [receiptId],
     );
   }
-
 
   Future<void> updateReceipt(String id, Map<String, dynamic> data) async {
     final db = await database;

@@ -120,7 +120,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
 
         return ListView.builder(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
           itemCount: receipts.length,
           itemBuilder: (context, index) {
             final receipt = receipts[index];
@@ -232,7 +232,7 @@ class _SplitsScreenState extends State<SplitsScreen> {
 
         return ListView.builder(
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
           itemCount: receipts.length,
           itemBuilder: (context, index) {
             final receipt = receipts[index];
@@ -455,6 +455,7 @@ class _SplitPeopleSheet extends StatefulWidget {
 class _SplitPeopleSheetState extends State<_SplitPeopleSheet> {
   late final List<String> people;
   late final TextEditingController textController;
+  List<String> _savedFriends = [];
 
   @override
   void initState() {
@@ -463,6 +464,35 @@ class _SplitPeopleSheetState extends State<_SplitPeopleSheet> {
         ? List<String>.from(widget.initialPeople!)
         : ['Me'];
     textController = TextEditingController();
+    _loadSavedFriends();
+    // Anyone already on this bill (e.g. when editing) becomes a saved
+    // friend for next time.
+    for (final person in people) {
+      DatabaseHelper.instance.addSavedFriend(person);
+    }
+  }
+
+  Future<void> _loadSavedFriends() async {
+    final friends = await DatabaseHelper.instance.getSavedFriends();
+    if (!mounted) return;
+    setState(() => _savedFriends = friends);
+  }
+
+  void _addSavedFriendToPeople(String name) {
+    setState(() {
+      if (!people.any((p) => p.toLowerCase() == name.toLowerCase())) {
+        people.add(name);
+      }
+    });
+  }
+
+  Future<void> _removeSavedFriend(String name) async {
+    setState(() {
+      _savedFriends = _savedFriends
+          .where((f) => f.toLowerCase() != name.toLowerCase())
+          .toList();
+    });
+    await DatabaseHelper.instance.deleteSavedFriend(name);
   }
 
   @override
@@ -476,9 +506,19 @@ class _SplitPeopleSheetState extends State<_SplitPeopleSheet> {
     if (name.isEmpty) return;
     final exists = people.any((p) => p.toLowerCase() == name.toLowerCase());
     setState(() {
-      if (!exists) people.add(name);
+      if (!exists) {
+        people.add(name);
+        if (name.toLowerCase() != 'me' &&
+            !_savedFriends.any((f) => f.toLowerCase() == name.toLowerCase())) {
+          _savedFriends.add(name);
+        }
+      }
       textController.clear();
     });
+    if (!exists) {
+      // Persist as a saved friend for next time (guards Me/duplicates).
+      DatabaseHelper.instance.addSavedFriend(name);
+    }
   }
 
   @override
@@ -567,6 +607,66 @@ class _SplitPeopleSheetState extends State<_SplitPeopleSheet> {
               ),
             ),
           ),
+          if (_savedFriends.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const Text(
+              'Saved friends',
+              style: TextStyle(
+                color: Colors.white54,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Builder(
+              builder: (context) {
+                final suggested = _savedFriends
+                    .where(
+                      (f) => !people.any(
+                        (p) => p.toLowerCase() == f.toLowerCase(),
+                      ),
+                    )
+                    .toList();
+                if (suggested.isEmpty) {
+                  return const Text(
+                    'All saved friends are in this split.',
+                    style: TextStyle(color: Colors.white38, fontSize: 12),
+                  );
+                }
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: suggested
+                      .map(
+                        (name) => GestureDetector(
+                          onTap: () => _addSavedFriendToPeople(name),
+                          onLongPress: () => _removeSavedFriend(name),
+                          child: Chip(
+                            avatar: const Icon(
+                              Icons.person_add_alt_outlined,
+                              size: 16,
+                              color: Colors.white70,
+                            ),
+                            label: Text(
+                              name,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            backgroundColor: const Color(0xFF2C2C2E),
+                            side: const BorderSide(color: Colors.white12),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Tap to add · long-press to remove',
+              style: TextStyle(color: Colors.white38, fontSize: 11),
+            ),
+          ],
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
