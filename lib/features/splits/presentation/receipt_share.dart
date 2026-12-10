@@ -150,8 +150,6 @@ Future<Uint8List> buildReceiptPdf(ReceiptShareData data) async {
     letterSpacing: letterSpacing,
   );
 
-  // Amounts right-aligned in a fixed-width box so decimal columns line
-  // up regardless of digit widths in the proportional font.
   pw.Widget amount(String text, PdfColor color, {bool boldText = false}) =>
       pw.Container(
         width: 92,
@@ -190,8 +188,6 @@ Future<Uint8List> buildReceiptPdf(ReceiptShareData data) async {
 
   for (final friend in data.friends) {
     final accent = friend.isMe ? cyan : pink;
-    // Darkened tint of the accent, used as the section rule under the
-    // friend's header row.
     final accentSoft = friend.isMe
         ? PdfColor.fromHex('#2A4A4F')
         : PdfColor.fromHex('#4A2E3B');
@@ -212,9 +208,6 @@ Future<Uint8List> buildReceiptPdf(ReceiptShareData data) async {
       flowables.add(
         pw.Container(
           padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          // Solid shades only: pdf fill colours ignore alpha, so an
-          // alpha white here would paint opaque white over the dark
-          // page and hide the (white) text.
           decoration: i.isEven
               ? pw.BoxDecoration(
                   color: PdfColor.fromHex('#242428'),
@@ -262,6 +255,15 @@ Future<Uint8List> buildReceiptPdf(ReceiptShareData data) async {
     ),
   ]);
 
+  final paddedFlowables = flowables
+      .map(
+        (w) => pw.Padding(
+          padding: pw.EdgeInsets.symmetric(horizontal: 36),
+          child: w,
+        ),
+      )
+      .toList();
+
   final doc = pw.Document(
     theme: pw.ThemeData.withFont(base: regular, bold: bold),
   );
@@ -269,56 +271,61 @@ Future<Uint8List> buildReceiptPdf(ReceiptShareData data) async {
     pw.MultiPage(
       pageTheme: pw.PageTheme(
         pageFormat: PdfPageFormat.a4,
-        margin: pw.EdgeInsets.all(36),
-        // Explicit full-page size: a childless Container inside
-        // FullPage can collapse, leaving the default white page behind
-        // the (white) text.
-        buildBackground: (_) => pw.Container(
-          width: PdfPageFormat.a4.width,
-          height: PdfPageFormat.a4.height,
-          color: PdfColor.fromHex('#1A1A1C'),
+        margin: pw.EdgeInsets.zero,
+        buildBackground: (_) => pw.FullPage(
+          ignoreMargins: true,
+          child: pw.Container(
+            width: PdfPageFormat.a4.width,
+            height: PdfPageFormat.a4.height,
+            color: PdfColor.fromHex('#1A1A1C'),
+          ),
         ),
       ),
-      // Running header on pages 2+ only (page 1 has the full header).
       header: (ctx) {
         if (ctx.pageNumber == 1) return pw.SizedBox();
-        return pw.Column(
-          children: [
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Row(
-                  mainAxisSize: pw.MainAxisSize.min,
-                  children: [
-                    pw.Image(logo, width: 14, height: 14),
-                    pw.SizedBox(width: 5),
-                    pw.Text(
-                      'FOLIA',
-                      style: style(9, cyan, boldText: true, letterSpacing: 2),
-                    ),
-                  ],
-                ),
-                pw.Text(
-                  data.merchant,
-                  style: style(9, white38),
-                  maxLines: 1,
-                  overflow: pw.TextOverflow.clip,
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 6),
-            pw.Divider(height: 10, thickness: 0.5, color: dividerColor),
-          ],
+        return pw.Padding(
+          padding: pw.EdgeInsets.symmetric(horizontal: 36),
+          child: pw.Column(
+            children: [
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Row(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    children: [
+                      pw.Image(logo, width: 14, height: 14),
+                      pw.SizedBox(width: 5),
+                      pw.Text(
+                        'FOLIA',
+                        style: style(9, cyan, boldText: true, letterSpacing: 2),
+                      ),
+                    ],
+                  ),
+                  pw.Text(
+                    data.merchant,
+                    style: style(9, white38),
+                    maxLines: 1,
+                    overflow: pw.TextOverflow.clip,
+                  ),
+                ],
+              ),
+              pw.SizedBox(height: 6),
+              pw.Divider(height: 10, thickness: 0.5, color: dividerColor),
+            ],
+          ),
         );
       },
-      footer: (ctx) => pw.Align(
-        alignment: pw.Alignment.centerRight,
-        child: pw.Text(
-          'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
-          style: style(9, white38),
+      footer: (ctx) => pw.Padding(
+        padding: const pw.EdgeInsets.only(right: 36, bottom: 12),
+        child: pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+            style: style(9, white38),
+          ),
         ),
       ),
-      build: (_) => flowables,
+      build: (_) => paddedFlowables,
     ),
   );
 
