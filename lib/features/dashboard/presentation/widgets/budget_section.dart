@@ -2,43 +2,29 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/theme/category_style.dart';
 
 class BudgetSection extends StatefulWidget {
-  final Map<String, double> categoryTotals;
+  /// Current-calendar-month spend per category (never filter-scoped totals).
+  final Map<String, double> monthlyCategoryTotals;
 
-  const BudgetSection({super.key, required this.categoryTotals});
+  const BudgetSection({super.key, required this.monthlyCategoryTotals});
 
   @override
   State<BudgetSection> createState() => _BudgetSectionState();
 }
 
 class _BudgetSectionState extends State<BudgetSection> {
-  Map<String, dynamic> _getCategoryStyling(String category) {
-    switch (category) {
-      case 'Groceries':
-        return {'color': const Color(0xFFE1BEE7)};
-      case 'Food & Dining':
-        return {'color': const Color(0xFFB2DFDB)};
-      case 'Travel & Transport':
-        return {'color': const Color(0xFFFFCCBC)};
-      case 'Shopping & Retail':
-        return {'color': const Color(0xFFF8BBD0)};
-      case 'Electronics':
-        return {'color': const Color(0xFFFFF9C4)};
-      case 'Health & Pharmacy':
-        return {'color': const Color(0xFFC8E6C9)};
-      case 'Home & Maintenance':
-        return {'color': const Color(0xFFD7CCC8)};
-      case 'Entertainment':
-        return {'color': const Color(0xFFBBDEFB)};
-      case 'Utility Bills':
-        return {'color': const Color(0xFFB3E5FC)};
-      case 'Other':
-      default:
-        return {'color': const Color(0xFFCFD8DC)};
-    }
+  late Future<List<Map<String, dynamic>>> _budgetsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _budgetsFuture = DatabaseHelper.instance.getBudgets();
   }
 
+  void _reloadBudgets() =>
+      setState(() => _budgetsFuture = DatabaseHelper.instance.getBudgets());
   void _showAddBudgetDialog({String? initialCategory, double? initialLimit}) {
     String selectedCategory = initialCategory ?? 'Groceries';
     final limitController = TextEditingController(
@@ -160,7 +146,7 @@ class _BudgetSectionState extends State<BudgetSection> {
                           );
                           if (mounted) {
                             Navigator.pop(context);
-                            setState(() {});
+                            _reloadBudgets();
                           }
                         }
                       },
@@ -191,7 +177,7 @@ class _BudgetSectionState extends State<BudgetSection> {
 
   Future<void> _deleteBudget(String category) async {
     await DatabaseHelper.instance.deleteBudget(category);
-    setState(() {});
+    _reloadBudgets();
   }
 
   Widget _buildGlassContainer({
@@ -217,7 +203,7 @@ class _BudgetSectionState extends State<BudgetSection> {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
-      future: DatabaseHelper.instance.getBudgets(),
+      future: _budgetsFuture,
       builder: (context, snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return _buildGlassContainer(
@@ -297,7 +283,7 @@ class _BudgetSectionState extends State<BudgetSection> {
             ...budgets.map((budget) {
               final category = budget['category_name'];
               final limit = (budget['monthly_limit'] as num).toDouble();
-              final spent = widget.categoryTotals[category] ?? 0.0;
+              final spent = widget.monthlyCategoryTotals[category] ?? 0.0;
               final percent = limit > 0 ? (spent / limit) : 0.0;
               final clampedPercent = percent.clamp(0.0, 1.0);
 
@@ -308,7 +294,7 @@ class _BudgetSectionState extends State<BudgetSection> {
               } else if (percent >= 0.75) {
                 dynamicColor = Colors.orangeAccent;
               } else {
-                dynamicColor = _getCategoryStyling(category)['color'];
+                dynamicColor = CategoryStyle.of(category).color;
               }
 
               return Padding(
@@ -319,6 +305,21 @@ class _BudgetSectionState extends State<BudgetSection> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: CategoryStyle.of(
+                              category,
+                            ).color.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            CategoryStyle.of(category).icon,
+                            color: CategoryStyle.of(category).color,
+                            size: 17,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             category,
@@ -326,6 +327,8 @@ class _BudgetSectionState extends State<BudgetSection> {
                               color: Colors.white70,
                               fontSize: 14,
                             ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         Text(

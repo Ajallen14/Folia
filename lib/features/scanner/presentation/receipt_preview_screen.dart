@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/database/database_helper.dart';
 import '../../dashboard/providers/receipt_provider.dart';
 import '../../../core/widgets/glass_container.dart';
+import '../../../core/theme/category_style.dart';
 import '../../../core/widgets/glass_text_field.dart';
 import '../../../core/widgets/gradient_button.dart';
 
@@ -161,58 +162,8 @@ class _ReceiptPreviewScreenState extends ConsumerState<ReceiptPreviewScreen> {
     }
   }
 
-  Map<String, dynamic> _getCategoryStyling(String category) {
-    switch (category) {
-      case 'Groceries':
-        return {
-          'icon': Icons.local_grocery_store_outlined,
-          'color': const Color(0xFFE1BEE7),
-        };
-      case 'Food & Dining':
-        return {
-          'icon': Icons.restaurant_outlined,
-          'color': const Color(0xFFB2DFDB),
-        };
-      case 'Travel & Transport':
-        return {
-          'icon': Icons.directions_car_outlined,
-          'color': const Color(0xFFFFCCBC),
-        };
-      case 'Shopping & Retail':
-        return {
-          'icon': Icons.shopping_bag_outlined,
-          'color': const Color(0xFFF8BBD0),
-        };
-      case 'Electronics':
-        return {
-          'icon': Icons.devices_other_outlined,
-          'color': const Color(0xFFFFF9C4),
-        };
-      case 'Health & Pharmacy':
-        return {
-          'icon': Icons.medical_services_outlined,
-          'color': const Color(0xFFC8E6C9),
-        };
-      case 'Home & Maintenance':
-        return {
-          'icon': Icons.home_repair_service_outlined,
-          'color': const Color(0xFFD7CCC8),
-        };
-      case 'Entertainment':
-        return {
-          'icon': Icons.sports_esports_outlined,
-          'color': const Color(0xFFBBDEFB),
-        };
-      case 'Utility Bills':
-        return {'icon': Icons.bolt_outlined, 'color': const Color(0xFFB3E5FC)};
-      case 'Other':
-      default:
-        return {
-          'icon': Icons.receipt_long_outlined,
-          'color': const Color(0xFFCFD8DC),
-        };
-    }
-  }
+  Map<String, dynamic> _getCategoryStyling(String category) =>
+      CategoryStyle.stylingFor(category);
 
   Future<void> _showCategoryPicker() async {
     final selected = await showModalBottomSheet<String>(

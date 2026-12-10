@@ -8,6 +8,11 @@ class DashboardState {
   final List<Map<String, dynamic>> filteredReceipts;
   final double totalSpent;
   final Map<String, double> categoryTotals;
+
+  /// Totals for the current calendar month only, regardless of
+  /// [currentFilter]. Monthly budgets must use this — feeding them the
+  /// filter-scoped [categoryTotals] made "All Time" inflate the bars.
+  final Map<String, double> currentMonthCategoryTotals;
   final bool isLoading;
   final ExpenseFilter currentFilter;
 
@@ -16,6 +21,7 @@ class DashboardState {
     this.filteredReceipts = const [],
     this.totalSpent = 0.0,
     this.categoryTotals = const {},
+    this.currentMonthCategoryTotals = const {},
     this.isLoading = true,
     this.currentFilter = ExpenseFilter.thisMonth,
   });
@@ -31,6 +37,9 @@ class ReceiptNotifier extends StateNotifier<DashboardState> {
       isLoading: true,
       allReceipts: state.allReceipts,
       filteredReceipts: state.filteredReceipts,
+      totalSpent: state.totalSpent,
+      categoryTotals: state.categoryTotals,
+      currentMonthCategoryTotals: state.currentMonthCategoryTotals,
       currentFilter: state.currentFilter,
     );
 
@@ -94,6 +103,10 @@ class ReceiptNotifier extends StateNotifier<DashboardState> {
       filteredReceipts: filteredList,
       totalSpent: total,
       categoryTotals: catTotals,
+      currentMonthCategoryTotals: computeCurrentMonthCategoryTotals(
+        rawReceipts,
+        now,
+      ),
       isLoading: false,
       currentFilter: filter,
     );
@@ -103,6 +116,23 @@ class ReceiptNotifier extends StateNotifier<DashboardState> {
     await DatabaseHelper.instance.deleteReceipt(receiptId);
     await refreshData();
   }
+}
+
+/// Per-category totals for [now]'s calendar month only. Pure and
+/// filter-independent so monthly budgets stay correct under any time filter.
+Map<String, double> computeCurrentMonthCategoryTotals(
+  List<Map<String, dynamic>> receipts,
+  DateTime now,
+) {
+  final totals = <String, double>{};
+  for (final receipt in receipts) {
+    final date = DateTime.parse(receipt['purchase_date'] as String);
+    if (date.year != now.year || date.month != now.month) continue;
+    final category = (receipt['category_name'] as String?) ?? 'Other';
+    final amount = (receipt['total_amount'] as num).toDouble();
+    totals[category] = (totals[category] ?? 0) + amount;
+  }
+  return totals;
 }
 
 final dashboardProvider =

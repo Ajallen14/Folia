@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -8,6 +7,8 @@ import 'widgets/budget_section.dart';
 import 'widgets/receipt_list_item.dart';
 import '../../scanner/presentation/receipt_preview_screen.dart';
 import '../../../../core/database/database_helper.dart';
+import '../../../../core/theme/category_style.dart';
+import '../../../../core/widgets/glass_container.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -17,6 +18,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  String? _selectedCategory;
+
   @override
   Widget build(BuildContext context) {
     final dashboardState = ref.watch(dashboardProvider);
@@ -70,29 +73,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildTopBar(),
-                const SizedBox(height: 30),
+                _buildTopBar(dashboardState, ref),
+                const SizedBox(height: 24),
 
-                _buildSpendingSummary(dashboardState, ref),
-                const SizedBox(height: 30),
+                _buildHeroTotal(dashboardState),
+                const SizedBox(height: 16),
 
                 _buildChartSection(dashboardState),
+                const SizedBox(height: 32),
+
+                BudgetSection(
+                  monthlyCategoryTotals:
+                      dashboardState.currentMonthCategoryTotals,
+                ),
                 const SizedBox(height: 40),
 
-                BudgetSection(categoryTotals: dashboardState.categoryTotals),
-                const SizedBox(height: 40),
-
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  child: Text(
-                    listTitle,
-                    key: ValueKey(dashboardState.currentFilter),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                Row(
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: Text(
+                        listTitle,
+                        key: ValueKey(dashboardState.currentFilter),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${dashboardState.filteredReceipts.length}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
 
@@ -109,16 +120,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                   child: dashboardState.filteredReceipts.isEmpty
-                      ? Center(
-                          key: const ValueKey('empty_state'),
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 20),
-                            child: Text(
-                              emptyText,
-                              style: const TextStyle(color: Colors.white54),
-                            ),
-                          ),
-                        )
+                      ? _buildEmptyState(emptyText)
                       : ListView.builder(
                           key: ValueKey('list_${dashboardState.currentFilter}'),
                           shrinkWrap: true,
@@ -147,10 +149,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   alignment: Alignment.centerLeft,
                                   padding: const EdgeInsets.only(left: 24),
                                   decoration: BoxDecoration(
-                                    color: Colors.redAccent.withOpacity(0.15),
+                                    color: Colors.redAccent.withValues(
+                                      alpha: 0.15,
+                                    ),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
-                                      color: Colors.redAccent.withOpacity(0.3),
+                                      color: Colors.redAccent.withValues(
+                                        alpha: 0.3,
+                                      ),
                                     ),
                                   ),
                                   child: const Icon(
@@ -191,7 +197,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         ],
                                       ),
                                       backgroundColor: Colors.redAccent
-                                          .withOpacity(0.9),
+                                          .withValues(alpha: 0.9),
                                       behavior: SnackBarBehavior.floating,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(16),
@@ -292,270 +298,343 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildTopBar() {
-    return const Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          'Overview',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 28,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ],
-    );
-  }
+  String _filterLabel(ExpenseFilter filter) => switch (filter) {
+    ExpenseFilter.today => 'Today',
+    ExpenseFilter.thisMonth => 'This Month',
+    ExpenseFilter.lastMonth => 'Last Month',
+    ExpenseFilter.allTime => 'All Time',
+  };
 
-  Widget _buildSpendingSummary(DashboardState state, WidgetRef ref) {
-    String filterText = '';
-    switch (state.currentFilter) {
-      case ExpenseFilter.today:
-        filterText = 'Today';
-        break;
-      case ExpenseFilter.thisMonth:
-        filterText = 'This Month';
-        break;
-      case ExpenseFilter.lastMonth:
-        filterText = 'Last Month';
-        break;
-      case ExpenseFilter.allTime:
-        filterText = 'All Time';
-        break;
-    }
+  String _periodLabel(ExpenseFilter filter) => switch (filter) {
+    ExpenseFilter.today => 'Total today',
+    ExpenseFilter.thisMonth => 'Total this month',
+    ExpenseFilter.lastMonth => 'Total last month',
+    ExpenseFilter.allTime => 'Total all time',
+  };
 
+  Widget _buildTopBar(DashboardState state, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Theme(
-          data: ThemeData(
-            splashColor: Colors.transparent,
-            highlightColor: Colors.transparent,
-          ),
-          child: PopupMenuButton<ExpenseFilter>(
-            initialValue: state.currentFilter,
-            color: const Color(0xFF262628),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            offset: const Offset(0, 45),
-            onSelected: (ExpenseFilter filter) =>
-                ref.read(dashboardProvider.notifier).setFilter(filter),
-            itemBuilder: (BuildContext context) =>
-                <PopupMenuEntry<ExpenseFilter>>[
-                  const PopupMenuItem<ExpenseFilter>(
-                    value: ExpenseFilter.thisMonth,
-                    child: Text(
-                      'This Month',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const PopupMenuItem<ExpenseFilter>(
-                    value: ExpenseFilter.lastMonth,
-                    child: Text(
-                      'Last Month',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const PopupMenuItem<ExpenseFilter>(
-                    value: ExpenseFilter.today,
-                    child: Text('Today', style: TextStyle(color: Colors.white)),
-                  ),
-                  const PopupMenuDivider(height: 1),
-                  const PopupMenuItem<ExpenseFilter>(
-                    value: ExpenseFilter.allTime,
-                    child: Text(
-                      'All Time',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
-            child: _buildGlassContainer(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                children: [
-                  Text(filterText, style: const TextStyle(color: Colors.white)),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.keyboard_arrow_down,
-                    color: Colors.white,
-                    size: 16,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Total Spent  ',
-              style: TextStyle(color: Colors.white54, fontSize: 14),
-            ),
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: state.totalSpent),
-              duration: const Duration(milliseconds: 600),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, child) {
-                final formattedTotal = NumberFormat.currency(
-                  symbol: '₹',
-                  decimalDigits: 2,
-                ).format(value);
-                return Text(
-                  formattedTotal,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                );
-              },
+            Text('Overview', style: textTheme.headlineMedium),
+            const SizedBox(height: 4),
+            Text(
+              DateFormat('EEEE, d MMM').format(DateTime.now()),
+              style: textTheme.bodySmall,
             ),
           ],
         ),
+        _buildFilterDropdown(state, ref),
       ],
     );
   }
 
-  Widget _buildChartSection(DashboardState state) {
-    String subtitleText = '';
-    switch (state.currentFilter) {
-      case ExpenseFilter.today:
-        subtitleText = 'Total today';
-        break;
-      case ExpenseFilter.thisMonth:
-        subtitleText = 'Total this month';
-        break;
-      case ExpenseFilter.lastMonth:
-        subtitleText = 'Total last month';
-        break;
-      case ExpenseFilter.allTime:
-        subtitleText = 'Total all time';
-        break;
-    }
-
-    List<PieChartSectionData> sections = [];
-    if (state.categoryTotals.isEmpty) {
-      sections.add(
-        PieChartSectionData(
-          color: Colors.white12,
-          value: 1,
-          radius: 15,
-          showTitle: false,
-        ),
-      );
-    } else {
-      state.categoryTotals.forEach((category, amount) {
-        Color sliceColor = const Color(0xFFCFD8DC);
-        switch (category) {
-          case 'Groceries':
-            sliceColor = const Color(0xFFE1BEE7);
-            break;
-          case 'Food & Dining':
-            sliceColor = const Color(0xFFB2DFDB);
-            break;
-          case 'Travel & Transport':
-            sliceColor = const Color(0xFFFFCCBC);
-            break;
-          case 'Shopping & Retail':
-            sliceColor = const Color(0xFFF8BBD0);
-            break;
-          case 'Electronics':
-            sliceColor = const Color(0xFFFFF9C4);
-            break;
-          case 'Health & Pharmacy':
-            sliceColor = const Color(0xFFC8E6C9);
-            break;
-          case 'Home & Maintenance':
-            sliceColor = const Color(0xFFD7CCC8);
-            break;
-          case 'Entertainment':
-            sliceColor = const Color(0xFFBBDEFB);
-            break;
-          case 'Utility Bills':
-            sliceColor = const Color(0xFFB3E5FC);
-            break;
-        }
-        sections.add(
-          PieChartSectionData(
-            color: sliceColor,
-            value: amount,
-            radius: 15,
-            showTitle: false,
+  // Time filter stays a dropdown (per request) — just restyled in the header.
+  Widget _buildFilterDropdown(DashboardState state, WidgetRef ref) {
+    return Theme(
+      data: ThemeData(
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+      ),
+      child: PopupMenuButton<ExpenseFilter>(
+        initialValue: state.currentFilter,
+        color: const Color(0xFF262628),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        offset: const Offset(0, 45),
+        onSelected: (ExpenseFilter filter) =>
+            ref.read(dashboardProvider.notifier).setFilter(filter),
+        itemBuilder: (BuildContext context) => <PopupMenuEntry<ExpenseFilter>>[
+          const PopupMenuItem<ExpenseFilter>(
+            value: ExpenseFilter.thisMonth,
+            child: Text('This Month', style: TextStyle(color: Colors.white)),
           ),
-        );
-      });
-    }
-
-    return SizedBox(
-      height: 200,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          PieChart(
-            PieChartData(
-              sectionsSpace: 4,
-              centerSpaceRadius: 75,
-              startDegreeOffset: -90,
-              sections: sections,
-            ),
-            swapAnimationDuration: const Duration(milliseconds: 600),
-            swapAnimationCurve: Curves.easeInOutCubic,
+          const PopupMenuItem<ExpenseFilter>(
+            value: ExpenseFilter.lastMonth,
+            child: Text('Last Month', style: TextStyle(color: Colors.white)),
           ),
-          Column(
+          const PopupMenuItem<ExpenseFilter>(
+            value: ExpenseFilter.today,
+            child: Text('Today', style: TextStyle(color: Colors.white)),
+          ),
+          const PopupMenuDivider(height: 1),
+          const PopupMenuItem<ExpenseFilter>(
+            value: ExpenseFilter.allTime,
+            child: Text('All Time', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+        child: GlassContainer(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: state.totalSpent),
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, child) {
-                  final formattedTotal = NumberFormat.currency(
-                    symbol: '₹',
-                    decimalDigits: 0,
-                  ).format(value);
-                  return Text(
-                    formattedTotal,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  );
-                },
+              const Icon(
+                Icons.calendar_today_outlined,
+                color: Colors.white54,
+                size: 15,
               ),
-              const SizedBox(height: 4),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: Text(
-                  subtitleText,
-                  key: ValueKey(subtitleText),
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
+              const SizedBox(width: 6),
+              Text(
+                _filterLabel(state.currentFilter),
+                style: const TextStyle(color: Colors.white, fontSize: 13.5),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.keyboard_arrow_down,
+                color: Colors.white,
+                size: 18,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroTotal(DashboardState state) {
+    final textTheme = Theme.of(context).textTheme;
+    final count = state.filteredReceipts.length;
+    return GlassContainer(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _periodLabel(state.currentFilter).toUpperCase(),
+            style: textTheme.labelSmall,
+          ),
+          const SizedBox(height: 10),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: state.totalSpent),
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, child) {
+              final formattedTotal = NumberFormat.currency(
+                symbol: '\u20B9',
+                decimalDigits: 2,
+              ).format(value);
+              return Text(
+                formattedTotal,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 38,
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 6),
+          Text(
+            count == 1 ? '1 receipt' : '$count receipts',
+            style: textTheme.bodySmall,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildGlassContainer({
-    required Widget child,
-    required EdgeInsets padding,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
+  Widget _buildChartSection(DashboardState state) {
+    final textTheme = Theme.of(context).textTheme;
+    final entries = state.categoryTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final List<PieChartSectionData> sections;
+    if (entries.isEmpty) {
+      sections = [
+        PieChartSectionData(
+          color: Colors.white12,
+          value: 1,
+          radius: 16,
+          showTitle: false,
+        ),
+      ];
+    } else {
+      sections = entries.map((entry) {
+        final color = CategoryStyle.of(entry.key).color;
+        final isSelected = _selectedCategory == entry.key;
+        final isDimmed = _selectedCategory != null && !isSelected;
+        return PieChartSectionData(
+          color: isDimmed ? color.withValues(alpha: 0.3) : color,
+          value: entry.value,
+          radius: isSelected ? 24 : 16,
+          showTitle: false,
+        );
+      }).toList();
+    }
+
+    final top = entries.isEmpty ? null : entries.first;
+    final money0 = NumberFormat.currency(symbol: '\u20B9', decimalDigits: 0);
+
+    return GlassContainer(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Spending by category', style: textTheme.titleMedium),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 190,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                PieChart(
+                  PieChartData(
+                    sectionsSpace: 3,
+                    centerSpaceRadius: 68,
+                    startDegreeOffset: -90,
+                    sections: sections,
+                  ),
+                  duration: const Duration(milliseconds: 600),
+                  curve: Curves.easeInOutCubic,
+                ),
+                if (top != null)
+                  SizedBox(
+                    width: 110,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('TOP SPEND', style: textTheme.labelSmall),
+                        const SizedBox(height: 4),
+                        Text(
+                          top.key,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          money0.format(top.value),
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text('No spending yet', style: textTheme.bodySmall),
+              ],
+            ),
+          ),
+          if (entries.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Divider(color: Colors.white12, height: 1),
+            const SizedBox(height: 8),
+            ...entries.map((entry) {
+              final percent = state.totalSpent > 0
+                  ? entry.value / state.totalSpent * 100
+                  : 0.0;
+              final isSelected = _selectedCategory == entry.key;
+              return InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(
+                  () => _selectedCategory = isSelected ? null : entry.key,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: CategoryStyle.of(
+                            entry.key,
+                          ).color.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          CategoryStyle.of(entry.key).icon,
+                          color: CategoryStyle.of(entry.key).color,
+                          size: 16,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          entry.key,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        '${percent.toStringAsFixed(0)}%',
+                        style: textTheme.bodySmall,
+                      ),
+                      const SizedBox(width: 14),
+                      SizedBox(
+                        width: 86,
+                        child: Text(
+                          money0.format(entry.value),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Padding(padding: padding, child: child),
+    );
+  }
+
+  Widget _buildEmptyState(String message) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      key: const ValueKey('empty_state'),
+      padding: const EdgeInsets.only(top: 16),
+      child: GlassContainer(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE0F7FA).withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.receipt_long_outlined,
+                color: Color(0xFFE0F7FA),
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Nothing here yet', style: textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tap the scanner button below to add one.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall,
+            ),
+          ],
         ),
       ),
     );
