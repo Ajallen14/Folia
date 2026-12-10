@@ -55,6 +55,7 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
               name: item['name']?.toString() ?? '',
               quantity: (item['quantity'] as num?)?.toInt() ?? 1,
               price: (item['price'] ?? '').toString(),
+              onPriceChanged: _syncTotalFromItems,
             ),
           );
         }
@@ -74,7 +75,9 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
 
   void _addNewItem() {
     setState(() {
-      _editableItems.add(LineItemEditController());
+      _editableItems.add(
+        LineItemEditController(onPriceChanged: _syncTotalFromItems),
+      );
     });
   }
 
@@ -83,6 +86,15 @@ class _ManualEntryScreenState extends ConsumerState<ManualEntryScreen> {
       final item = _editableItems.removeAt(index);
       item.dispose();
     });
+    if (_editableItems.isNotEmpty) _syncTotalFromItems();
+  }
+
+  void _syncTotalFromItems() {
+    final sum = _editableItems.fold<double>(
+      0,
+      (total, item) => total + item.priceValue,
+    );
+    _amountController.text = sum.toStringAsFixed(2);
   }
 
   Future<void> _pickCategory() async {

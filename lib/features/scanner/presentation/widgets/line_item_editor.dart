@@ -16,9 +16,17 @@ class LineItemEditController {
     String name = '',
     int quantity = 1,
     String price = '',
+    void Function()? onPriceChanged,
   }) : nameController = TextEditingController(text: name),
        qtyController = TextEditingController(text: quantity.toString()),
-       priceController = TextEditingController(text: price);
+       priceController = TextEditingController(text: price) {
+    // Manual entry uses this to auto-sum the bill total (see there).
+    priceController.addListener(() => onPriceChanged?.call());
+  }
+
+  /// This line's total price (0 when blank/invalid). Prices are line
+  /// totals in this app, so a bill total is the sum of these values.
+  double get priceValue => double.tryParse(priceController.text) ?? 0;
 
   void dispose() {
     nameController.dispose();
