@@ -61,6 +61,15 @@ Everything is stored **locally on your device** in SQLite — no accounts, no se
 
 ---
 
+## Video
+
+
+https://github.com/user-attachments/assets/45cae8f6-e3a3-40d7-8182-9dad9c42c118
+
+
+
+---
+
 ## Tech stack
 
 | Layer | Technology |
