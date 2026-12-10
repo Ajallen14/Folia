@@ -224,7 +224,7 @@ class DatabaseHelper {
     final db = await instance.database;
     return await db.rawQuery(
       '''
-      SELECT s.user_name, s.owed_amount, l.item_name, l.quantity
+      SELECT s.line_item_id, s.user_name, s.owed_amount, l.item_name, l.quantity
       FROM line_item_splits s
       JOIN line_items l ON s.line_item_id = l.id
       WHERE l.receipt_id = ?
@@ -300,8 +300,10 @@ class DatabaseHelper {
     final db = await instance.database;
     return await db.rawQuery('''
       SELECT DISTINCT r.id, r.merchant_name, r.purchase_date, r.total_amount,
-             (SELECT COUNT(*) FROM line_items li WHERE li.receipt_id = r.id) AS item_count
+             (SELECT COUNT(*) FROM line_items li WHERE li.receipt_id = r.id) AS item_count,
+             c.name AS category_name
       FROM receipts r
+      LEFT JOIN categories c ON r.category_id = c.id
       JOIN line_items l ON r.id = l.receipt_id
       JOIN line_item_splits s ON l.id = s.line_item_id
       ORDER BY r.purchase_date DESC

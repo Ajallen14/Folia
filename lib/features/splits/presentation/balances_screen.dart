@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/database/database_helper.dart';
+import '../../../core/theme/category_style.dart';
+import '../../../core/widgets/glass_container.dart';
 
 class BalancesScreen extends StatefulWidget {
   const BalancesScreen({super.key});
@@ -29,11 +31,11 @@ class _BalancesScreenState extends State<BalancesScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _loadData(showLoading: false);
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool showLoading = true}) async {
+    if (showLoading) setState(() => _isLoading = true);
 
     final rawDetails = await DatabaseHelper.instance.getDetailedBalances();
     final history = await DatabaseHelper.instance.getSplitHistory();
@@ -82,6 +84,7 @@ class _BalancesScreenState extends State<BalancesScreen> {
       };
     }).toList();
 
+    if (!mounted) return;
     setState(() {
       _groupedBalances = finalBalances;
       _history = history;
@@ -90,17 +93,78 @@ class _BalancesScreenState extends State<BalancesScreen> {
     });
   }
 
+  void _showMessage(
+    String message, {
+    SnackBarAction? action,
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        backgroundColor: const Color(0xFF2C2C2E),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        margin: const EdgeInsets.only(bottom: 30, left: 20, right: 20),
+        duration: duration,
+        action: action,
+      ),
+    );
+  }
+
+  Future<void> _confirmMarkAsPaid(String friendName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Mark all as paid?',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          'This settles every bill $friendName owes you. This cannot be undone.',
+          style: const TextStyle(
+            color: Colors.white54,
+            fontSize: 14,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Mark Paid',
+              style: TextStyle(color: Color(0xFFE0F7FA)),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await _markAsPaid(friendName);
+  }
+
   Future<void> _markAsPaid(String friendName) async {
     await DatabaseHelper.instance.settleBalance(friendName);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$friendName settled up!'),
-          backgroundColor: Colors.teal,
-        ),
-      );
-    }
-    _loadData();
+    if (mounted) _showMessage('$friendName settled up!');
+    _loadData(showLoading: false);
   }
 
   Future<void> _markSpecificBillAsPaid(
@@ -108,26 +172,42 @@ class _BalancesScreenState extends State<BalancesScreen> {
     String receiptId,
     String merchantName,
   ) async {
+    final rawSplits = await DatabaseHelper.instance.getSavedSplitsForReceipt(
+      receiptId,
+    );
+    final allSplits = rawSplits
+        .map(
+          (s) => <String, dynamic>{
+            'line_item_id': s['line_item_id'],
+            'user_name': s['user_name'],
+            'owed_amount': s['owed_amount'],
+          },
+        )
+        .toList();
+
     await DatabaseHelper.instance.settleSpecificBill(friendName, receiptId);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$friendName settled the $merchantName bill!'),
-          backgroundColor: Colors.teal,
+      _showMessage(
+        '$friendName settled the $merchantName bill!',
+        action: SnackBarAction(
+          label: 'Undo',
+          textColor: Colors.white,
+          onPressed: () async {
+            await DatabaseHelper.instance.saveSplits(receiptId, allSplits);
+            _loadData(showLoading: false);
+          },
         ),
       );
     }
-    _loadData();
+    _loadData(showLoading: false);
   }
 
   // SHARE HISTORY RECEIPT LOGIC
   Future<void> _shareHistoryReceipt(Map<String, dynamic> receipt) async {
     try {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Generating receipt...'),
-          duration: Duration(seconds: 1),
-        ),
+      _showMessage(
+        'Generating receipt...',
+        duration: const Duration(seconds: 1),
       );
 
       final splits = await DatabaseHelper.instance.getSavedSplitsForReceipt(
@@ -164,7 +244,10 @@ class _BalancesScreenState extends State<BalancesScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error sharing: $e'),
+            content: Text(
+              'Error sharing: $e',
+              style: const TextStyle(color: Colors.white),
+            ),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -206,7 +289,7 @@ class _BalancesScreenState extends State<BalancesScreen> {
         decoration: BoxDecoration(
           color: const Color(0xFF1A1A1C),
           border: Border.all(
-            color: const Color(0xFFF8BBD0).withOpacity(0.4),
+            color: const Color(0xFFF8BBD0).withValues(alpha: 0.4),
             width: 2,
           ),
           borderRadius: BorderRadius.circular(24),
@@ -340,6 +423,47 @@ class _BalancesScreenState extends State<BalancesScreen> {
     );
   }
 
+  Widget _buildEmptyState(IconData icon, String title, String subtitle) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE0F7FA).withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: const Color(0xFFE0F7FA), size: 30),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -389,7 +513,7 @@ class _BalancesScreenState extends State<BalancesScreen> {
                   : RefreshIndicator(
                       color: const Color(0xFFE0F7FA),
                       backgroundColor: const Color(0xFF2C2C2E),
-                      onRefresh: _loadData,
+                      onRefresh: () => _loadData(showLoading: false),
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(20),
@@ -416,32 +540,37 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                       color: Color(0xFFE0F7FA),
                                       fontSize: 48,
                                       fontWeight: FontWeight.bold,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            if (_groupedBalances.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                '${_groupedBalances.length} ${_groupedBalances.length == 1 ? 'friend' : 'friends'} owe you',
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 40),
 
-                            const Text(
+                            Text(
                               'Who Owes You',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 16),
 
                             if (_groupedBalances.isEmpty)
-                              const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 20),
-                                  child: Text(
-                                    'You are all settled up!',
-                                    style: TextStyle(color: Colors.white54),
-                                  ),
-                                ),
+                              _buildEmptyState(
+                                Icons.people_outline,
+                                'You are all settled up!',
+                                'Nobody owes you anything right now.',
                               )
                             else
                               ..._groupedBalances.map((b) {
@@ -454,7 +583,7 @@ class _BalancesScreenState extends State<BalancesScreen> {
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
-                                  child: _buildGlassContainer(
+                                  child: GlassContainer(
                                     padding: EdgeInsets.zero,
                                     child: Theme(
                                       data: Theme.of(context).copyWith(
@@ -468,9 +597,11 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                         leading: CircleAvatar(
                                           backgroundColor: const Color(
                                             0xFFF8BBD0,
-                                          ).withOpacity(0.2),
+                                          ).withValues(alpha: 0.2),
                                           child: Text(
-                                            friendName[0].toUpperCase(),
+                                            friendName.isEmpty
+                                                ? '?'
+                                                : friendName[0].toUpperCase(),
                                             style: const TextStyle(
                                               color: Color(0xFFF8BBD0),
                                               fontWeight: FontWeight.bold,
@@ -488,7 +619,7 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                         subtitle: Text(
                                           'Owes $amount',
                                           style: const TextStyle(
-                                            color: Colors.redAccent,
+                                            color: Color(0xFFF8BBD0),
                                             fontSize: 14,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -516,8 +647,6 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                                   ),
                                                 ),
                                                 const SizedBox(height: 12),
-
-                                                // SPECIFIC CHECKMARKS
                                                 ...bills.map((bill) {
                                                   final date =
                                                       DateFormat(
@@ -577,14 +706,15 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                                               child: Container(
                                                                 padding:
                                                                     const EdgeInsets.all(
-                                                                      6,
+                                                                      10,
                                                                     ),
                                                                 decoration: BoxDecoration(
                                                                   color:
                                                                       const Color(
                                                                         0xFFE0F7FA,
-                                                                      ).withOpacity(
-                                                                        0.15,
+                                                                      ).withValues(
+                                                                        alpha:
+                                                                            0.15,
                                                                       ),
                                                                   borderRadius:
                                                                       BorderRadius.circular(
@@ -613,7 +743,9 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                                   width: double.infinity,
                                                   child: ElevatedButton(
                                                     onPressed: () =>
-                                                        _markAsPaid(friendName),
+                                                        _confirmMarkAsPaid(
+                                                          friendName,
+                                                        ),
                                                     style: ElevatedButton.styleFrom(
                                                       backgroundColor:
                                                           const Color(
@@ -648,22 +780,17 @@ class _BalancesScreenState extends State<BalancesScreen> {
 
                             const SizedBox(height: 40),
 
-                            const Text(
+                            Text(
                               'Split History',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 16),
 
                             if (_history.isEmpty)
-                              const Center(
-                                child: Text(
-                                  'No bills split yet.',
-                                  style: TextStyle(color: Colors.white54),
-                                ),
+                              _buildEmptyState(
+                                Icons.receipt_long_outlined,
+                                'No bills split yet',
+                                'Split a bill and it will appear here with a shareable summary.',
                               )
                             else
                               ..._history.map((receipt) {
@@ -682,12 +809,18 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                     leading: Container(
                                       padding: const EdgeInsets.all(10),
                                       decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.05),
-                                        shape: BoxShape.circle,
+                                        color: CategoryStyle.of(
+                                          receipt['category_name'] ?? 'Other',
+                                        ).color.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: const Icon(
-                                        Icons.receipt_long,
-                                        color: Colors.white54,
+                                      child: Icon(
+                                        CategoryStyle.of(
+                                          receipt['category_name'] ?? 'Other',
+                                        ).icon,
+                                        color: CategoryStyle.of(
+                                          receipt['category_name'] ?? 'Other',
+                                        ).color,
                                         size: 20,
                                       ),
                                     ),
@@ -719,11 +852,11 @@ class _BalancesScreenState extends State<BalancesScreen> {
                                           onTap: () =>
                                               _shareHistoryReceipt(receipt),
                                           child: Container(
-                                            padding: const EdgeInsets.all(8),
+                                            padding: const EdgeInsets.all(10),
                                             decoration: BoxDecoration(
                                               color: const Color(
                                                 0xFFE0F7FA,
-                                              ).withOpacity(0.15),
+                                              ).withValues(alpha: 0.15),
                                               shape: BoxShape.circle,
                                             ),
                                             child: const Icon(
@@ -745,26 +878,6 @@ class _BalancesScreenState extends State<BalancesScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildGlassContainer({
-    required Widget child,
-    required EdgeInsets padding,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Padding(padding: padding, child: child),
-        ),
       ),
     );
   }

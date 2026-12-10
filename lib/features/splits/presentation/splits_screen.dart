@@ -18,158 +18,29 @@ class _SplitsScreenState extends State<SplitsScreen> {
     BuildContext context,
     Map<String, dynamic> receipt, {
     List<String>? initialPeople,
-  }) async {
-    List<String> people = initialPeople != null
-        ? List.from(initialPeople)
-        : ['Me'];
-    final textController = TextEditingController();
-
-    await showModalBottomSheet(
+  }) {
+    final navigator = Navigator.of(context);
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            void addPerson() {
-              final name = textController.text.trim();
-              if (name.isEmpty) return;
-              final exists = people.any(
-                (p) => p.toLowerCase() == name.toLowerCase(),
-              );
-              setModalState(() {
-                if (!exists) people.add(name);
-                textController.clear();
+      builder: (_) => _SplitPeopleSheet(
+        initialPeople: initialPeople,
+        onStart: (people) {
+          navigator.pop();
+          navigator
+              .push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      SplitDetailScreen(receipt: receipt, friends: people),
+                ),
+              )
+              .then((_) {
+                if (mounted) setState(() {});
               });
-            }
-
-            return Container(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-                top: 24,
-                left: 24,
-                right: 24,
-              ),
-              decoration: const BoxDecoration(
-                color: Color(0xFF1E1E1E),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Who is splitting this?',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: people
-                        .map(
-                          (p) => Chip(
-                            label: Text(
-                              p,
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            backgroundColor: p == 'Me'
-                                ? const Color(0xFFE0F7FA)
-                                : const Color(0xFFE1BEE7),
-                            deleteIcon: const Icon(
-                              Icons.cancel,
-                              color: Colors.black54,
-                              size: 18,
-                            ),
-                            onDeleted: p == 'Me'
-                                ? null
-                                : () => setModalState(() => people.remove(p)),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                  const SizedBox(height: 16),
-                  if (people.length < 2)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        'Add at least one friend to split with.',
-                        style: TextStyle(color: Colors.white38, fontSize: 12),
-                      ),
-                    ),
-                  TextField(
-                    controller: textController,
-                    onSubmitted: (_) => addPerson(),
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Enter name',
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: Colors.black26,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: const Icon(
-                          Icons.add_circle,
-                          color: Color(0xFFF8BBD0),
-                          size: 28,
-                        ),
-                        onPressed: addPerson,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: ElevatedButton(
-                      onPressed: people.length < 2
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => SplitDetailScreen(
-                                    receipt: receipt,
-                                    friends: people,
-                                  ),
-                                ),
-                              ).then((_) => setState(() {}));
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE1BEE7),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      child: const Text(
-                        'Start Splitting',
-                        style: TextStyle(
-                          color: Colors.black87,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+        },
+      ),
     );
-    textController.dispose();
   }
 
   @override
@@ -481,6 +352,161 @@ class _SplitsScreenState extends State<SplitsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SplitPeopleSheet extends StatefulWidget {
+  final List<String>? initialPeople;
+  final void Function(List<String> people) onStart;
+
+  const _SplitPeopleSheet({required this.initialPeople, required this.onStart});
+
+  @override
+  State<_SplitPeopleSheet> createState() => _SplitPeopleSheetState();
+}
+
+class _SplitPeopleSheetState extends State<_SplitPeopleSheet> {
+  late final List<String> people;
+  late final TextEditingController textController;
+
+  @override
+  void initState() {
+    super.initState();
+    people = widget.initialPeople != null
+        ? List<String>.from(widget.initialPeople!)
+        : ['Me'];
+    textController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    textController.dispose();
+    super.dispose();
+  }
+
+  void addPerson() {
+    final name = textController.text.trim();
+    if (name.isEmpty) return;
+    final exists = people.any((p) => p.toLowerCase() == name.toLowerCase());
+    setState(() {
+      if (!exists) people.add(name);
+      textController.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        top: 24,
+        left: 24,
+        right: 24,
+      ),
+      decoration: const BoxDecoration(
+        color: Color(0xFF1E1E1E),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Who is splitting this?',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: people
+                .map(
+                  (p) => Chip(
+                    label: Text(
+                      p,
+                      style: const TextStyle(
+                        color: Colors.black87,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    backgroundColor: p == 'Me'
+                        ? const Color(0xFFE0F7FA)
+                        : const Color(0xFFE1BEE7),
+                    deleteIcon: const Icon(
+                      Icons.cancel,
+                      color: Colors.black54,
+                      size: 18,
+                    ),
+                    onDeleted: p == 'Me'
+                        ? null
+                        : () => setState(() => people.remove(p)),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 16),
+          if (people.length < 2)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Add at least one friend to split with.',
+                style: TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+            ),
+          TextField(
+            controller: textController,
+            onSubmitted: (_) => addPerson(),
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'Enter name',
+              hintStyle: const TextStyle(color: Colors.white38),
+              filled: true,
+              fillColor: Colors.black26,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
+              ),
+              suffixIcon: IconButton(
+                icon: const Icon(
+                  Icons.add_circle,
+                  color: Color(0xFFF8BBD0),
+                  size: 28,
+                ),
+                onPressed: addPerson,
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 55,
+            child: ElevatedButton(
+              onPressed: people.length < 2
+                  ? null
+                  : () => widget.onStart(List<String>.from(people)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFE1BEE7),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text(
+                'Start Splitting',
+                style: TextStyle(
+                  color: Colors.black87,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
