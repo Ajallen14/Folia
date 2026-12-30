@@ -1,4 +1,4 @@
-package com.example.wallet_pulse
+package com.example.folia
 
 import io.flutter.embedding.android.FlutterActivity
 
